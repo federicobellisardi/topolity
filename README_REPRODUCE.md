@@ -4,7 +4,9 @@ This file lists, for every result of the paper, the script that produces it, its
 All paths are relative to the repository root. Figure outputs are written to `paper_v2/` (the manuscript
 folder, not distributed with the code).
 
-All results come from the corrected (v2) pipeline, complete for the 56 cities of the study.
+All results come from the corrected (v2) pipeline (`METHOD_VERSION = "2"` in
+`pipeline_production/fine_grid_gravitational_work.py`), complete for the 56 cities of the study. Fig. 1 is a
+concept figure; two round-1 SI figures are listed in Section 6.
 
 ## 1. Environment
 
@@ -21,19 +23,37 @@ export OMP_NUM_THREADS=2                  # the scripts use numpy/scipy threads
 
 `requirements.txt` lists only the direct dependencies.
 
-Tests (about 5 s):
+Tests (about 10 s):
 
 ```bash
 python -m pytest -q python/tests                          # ranking theory, transit networks, multimodal, rules
-(cd pipeline_production && python -m pytest -q tests)     # CRS frames, 10 m sampling, DEM validity
+(cd pipeline_production && python -m pytest -q tests)     # CRS frames, 10 m sampling, DEM validity, segment export
 ```
 
-`python/tests/test_paper_classification.py` recomputes the classification of the 56 cities from their
-result tables and checks it against Supplementary Table 1 (categories, displaced configurations, energy
-changes). The result tables are not distributed with the code (available from the authors on request);
-without them this test is skipped.
+All tests except one module run on synthetic inputs and need no data. `python/tests/test_paper_classification.py`
+recomputes the classification of the 56 cities from their step-2 result tables with the rules of
+`python/study_config.py` and checks it against Supplementary Table 1: 26 cities where the observed
+configuration has the lowest energy, 4 with a lower-energy displaced configuration (transformation and energy
+change of each), 26 constrained cities, 3DEP elevation model for Chicago and Dallas. The step-2 tables are
+derived from the restricted OD flows and are not distributed (available from the authors on request, see
+Section 2); without them this module is skipped and pytest reports it as skipped. With the tables the
+module runs and passes (5 tests; last run 2026-12-23 on the v2 tables, `method_version` 2 for all 56 cities).
 
 ## 2. Data
+
+Four categories of data enter the analysis:
+
+1. **Public, redistributable**: code (this repository), OpenStreetMap networks, SRTM and USGS 3DEP elevation
+   models, WorldPop population, GHSL FUA boundaries, transit routes and parameters, open OD data of the
+   Spanish Ministry of Transport (MITMA).
+2. **Restricted original records**: the geolocated records from which the OD flows were built, obtained under a
+   data-sharing agreement. They cannot be shared, on request or otherwise.
+3. **Derived data available from the authors on request**: the aggregated 1 km OD matrices, the step-2 result
+   tables (`fine_grid_gravitational_work.csv` per city), the per-segment export of Fig. 3 and the other
+   result tables. They are not in the repository.
+4. **Analyses reproducible from public data alone**: the transport-mode test of Supplementary Note 9 with the
+   MITMA OD flows (Section 5, rows marked MITMA), the DEM inputs, and every unit test except
+   `test_paper_classification.py`.
 
 Inputs are stored under `data/` at the repository root and are not version-controlled. All scripts locate
 the repository from their own position, so no path needs editing; if the data live elsewhere, make `data`
@@ -60,6 +80,14 @@ their own position or, inside a job, from the submission directory (`TOPOLITY_RO
 |---|---|---|
 | 1. Graphs and transformed embeddings (translations, rotations, scalings in a local metric frame; DEM sampled every 10 m) | `pipeline_production/dem_extractor_fine_grid.py` | `data/data_processed/<city>/graphs_fine_grid/graph_*.pkl` |
 | 2. OD-weighted work on 3-D shortest paths (K = 5 seeded OD draws within cells) | `pipeline_production/fine_grid_gravitational_work.py` | `.../graphs_fine_grid/fine_grid_gravitational_work.csv` |
+| 2b. Per-segment export of the observed configuration (Fig. 3; minutes per city, does not modify the step-2 table) | `fine_grid_gravitational_work.py --segments-only --cities <cities>` | `output/segment_work_v2/<city>/arc_work_segments_original.csv`, `segment_work_check_original.json` |
+
+The per-segment export (2b) runs exactly the step-2 computation for one configuration (same graph, DEM
+profiles, O/D draws and routing) and writes, for every directed arc, its uphill gain Dh+ (DEM sampled every
+10 m), the OD flow routed through it (mean over the K draws) and the flow-weighted altitudinal work
+m g Dh+ F. The JSON file checks that the sum over the arcs reproduces the altitudinal term of the step-2 table
+(`vertical_gain_on_3d_path_m`); for the five cities of Fig. 3 the relative difference is below 1e-13.
+`--save-segments` writes the same per-arc file for every graph of a normal step-2 run.
 
 The revision run is submitted with `pipeline_production/submit_rerun_v2.sh` (Slurm; `DRY_RUN=1` by default
 prints the commands; the grid of transformations is defined at the top of the script). Step 2 takes up to
@@ -129,7 +157,7 @@ scripts; the per-embedding sums do not need to be recomputed.
 |---|---|
 | SI energy profiles (`figures/supporting_profiles/`), counterexample maps (`figures/counterexamples/`), `land_false_counts`, overview figure (`figures/overview/`) | `python supplementary/python/build_gravitational_supplementary.py` (`--only supporting|counterexamples`, `--cities ...`, `--output-root <dir>`; default output `figures/supplementary/`). Rerun with the final classification and copy the figures to `paper_v2/supp_images/figures/`. |
 | Fig. 1 (concept) | does not depend on the corrected pipeline |
-| Fig. 3 (Lorenz curves, Barcelona work map) | `python python/fig3_main.py` (writes `paper_v2/images/fig3_regenerated.{pdf,png}`; `--out paper_v2/images/fig3` to replace the paper file). Input: per-segment work `data/data_processed/<city>/graphs/arc_work_segments_original.csv` of the first-round pipeline; the current `--save-segments` export lacks the flow-weighted work |
+| Fig. 3 (Lorenz curves, Barcelona map of the uphill gain per segment) | v2 pipeline. Step 2b (Section 3) for barcelone, rome, madrid, boston, santiago, then `python python/fig3_main.py` (writes `paper_v2/images/fig3_regenerated.{pdf,png}`; `--out paper_v2/images/fig3` for the paper file). It plots `vertical_gain_m` (uphill gain per segment, not weighted by the OD flows) and prints the Gini index and the top-10% share quoted in the Results. `--source v2-flow` plots the flow-weighted work of the same export; `--source v1` the round-1 input, for comparison only |
 | `supp_osm_comparison`, DEM-validation scatter plots | round-1 figures, unchanged; generating script not identified |
 
 ## Known limitations
@@ -139,6 +167,10 @@ scripts; the per-embedding sums do not need to be recomputed.
 
 - No path needs editing: scripts locate the repository from their own position and read the data from
   `data/` at its root (a symbolic link is fine).
-- The OD flows cannot be redistributed, so steps 2, 4 and 5 cannot be rerun from public data alone; the
-  result tables are available from the authors on request. The transport-mode test of SI Note 9 uses the
-  open data of the Spanish Ministry of Transport (`python/mitma_od.py`).
+- The OD flows cannot be redistributed, so steps 2, 2b, 4 and 5 cannot be rerun from public data alone, and
+  `test_paper_classification.py` is skipped without the result tables; the aggregated matrices and the result
+  tables are available from the authors on request. The transport-mode test of SI Note 9 uses the open data
+  of the Spanish Ministry of Transport (`python/mitma_od.py`).
+- Fig. 3 uses the uphill gain per segment, which does not depend on the OD flows (it is a function of the
+  step-1 graph and the DEM only); the export script, however, also routes the flows and therefore needs the
+  OD matrices to run.

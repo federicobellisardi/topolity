@@ -6,7 +6,6 @@ import sys
 import pickle
 import re
 import gc
-import csv
 from pathlib import Path
 import argparse
 from typing import Dict, Tuple, List, Set
@@ -334,7 +333,10 @@ class ODWorkEvaluator:
         self.arc_vertical_gain_m = {}
         self.arc_length_2d = {}
         self.arc_length_3d = {}
-        self.arc_vertical_gain_segments = {} if keep_segments else None
+        # With keep_segments, the OD flow routed through every arc (mean over the O/D realisations),
+        # filled by compute_total_lengths_2d_and_3d_dijkstra and exported by write_segment_work_csv.
+        self.arc_flow_on_2d_path = {} if keep_segments else None
+        self.arc_flow_on_3d_path = {} if keep_segments else None
 
         # Select one representative arc per (u, v) to avoid overwriting duplicates in MultiDiGraph.
         seen_arcs = set()
@@ -343,7 +345,7 @@ class ODWorkEvaluator:
                 continue
             seen_arcs.add((u, v))
 
-            l2d, l3d, gain, segments = compute_edge_profile(
+            l2d, l3d, gain, _ = compute_edge_profile(
                 G, u, v, self.dem, self.frame,
                 ds=self.ds,
                 elevation_source=self.elevation_source,
@@ -352,8 +354,6 @@ class ODWorkEvaluator:
             self.arc_vertical_gain_m[key] = gain
             self.arc_length_2d[key] = l2d
             self.arc_length_3d[key] = l3d
-            if self.keep_segments:
-                self.arc_vertical_gain_segments[key] = segments
 
         if DEBUG_LENGTHS and self.arc_length_2d:
             l2 = np.array(list(self.arc_length_2d.values()), dtype=float)
@@ -396,10 +396,14 @@ class ODWorkEvaluator:
             origin_map: Dict[int, int],
             dest_map: Dict[int, int],
             od_by_origin: Dict[int, Dict[int, float]],
+            arc_flow: Dict[Tuple[int, int], float] = None,
         ) -> Tuple[float, float, float]:
         """
         Route every OD pair from origin_map[o] to dest_map[d] on `nk_graph` and return
         the flow-weighted totals (vertical uphill gain, 2D length, 3D length).
+
+        If `arc_flow` is given, the flow of every routed pair is also added to each arc of its
+        path, so that sum_e arc_vertical_gain_m[e] * arc_flow[e] equals the returned vertical gain.
         """
         total_vertical_gain_m = 0.0
         total_length_2d = 0.0
@@ -431,6 +435,8 @@ class ODWorkEvaluator:
                     path_vertical_gain_m += self.arc_vertical_gain_m.get((a_id, b_id), 0.0)
                     path_length_2d += self.arc_length_2d.get((a_id, b_id), 0.0)
                     path_length_3d += self.arc_length_3d.get((a_id, b_id), 0.0)
+                    if arc_flow is not None:
+                        arc_flow[(a_id, b_id)] = arc_flow.get((a_id, b_id), 0.0) + flow_total
 
                 total_vertical_gain_m += flow_total * path_vertical_gain_m
                 total_length_2d += flow_total * path_length_2d
@@ -458,12 +464,66 @@ class ODWorkEvaluator:
             "vertical_gain_on_2d_path", "path_length_2d_on_2d_path", "path_length_3d_on_2d_path",
             "vertical_gain_on_3d_path", "path_length_2d_on_3d_path", "path_length_3d_on_3d_path",
         )}
+        flow2 = self.arc_flow_on_2d_path
+        flow3 = self.arc_flow_on_3d_path
+        if self.keep_segments:
+            flow2.clear()
+            flow3.clear()
         for origin_map, dest_map in od_samples:
-            v2, l2_2, l3_2 = self.compute_total_lengths_for_graph(self.nkG_2d, origin_map, dest_map, od_by_origin)
-            v3, l2_3, l3_3 = self.compute_total_lengths_for_graph(self.nkG_3d, origin_map, dest_map, od_by_origin)
+            v2, l2_2, l3_2 = self.compute_total_lengths_for_graph(self.nkG_2d, origin_map, dest_map, od_by_origin,
+                                                                  arc_flow=flow2)
+            v3, l2_3, l3_3 = self.compute_total_lengths_for_graph(self.nkG_3d, origin_map, dest_map, od_by_origin,
+                                                                  arc_flow=flow3)
             for k, val in zip(out, (v2, l2_2, l3_2, v3, l2_3, l3_3)):
                 out[k].append(val)
+        if self.keep_segments and od_samples:
+            # mean over the realisations, like the city totals
+            for flows in (flow2, flow3):
+                for key in flows:
+                    flows[key] /= len(od_samples)
         return {k: np.asarray(v, dtype=float) for k, v in out.items()}
+
+
+SEGMENT_COLUMNS = [
+    "u", "v", "start_x", "start_y", "end_x", "end_y", "mid_x", "mid_y",
+    "length_2d_m", "length_3d_m", "vertical_gain_m",
+    "flow_on_2d_path", "flow_on_3d_path",
+    "altitudinal_work_on_2d_path_J", "altitudinal_work_on_3d_path_J",
+]
+
+
+def write_segment_work_csv(evaluator: "ODWorkEvaluator", path: Path, mass_kg: float = M_PHYS_KG,
+                           g: float = G_PHYS) -> pd.DataFrame:
+    """Per-arc export of the flow-weighted altitudinal work (one row per directed arc of the graph).
+
+    For arc e: vertical_gain_m = Dh^+_e (DEM sampled every DS m, same profile as the city totals),
+    flow_on_*_path = OD flow routed through e on the 2D / 3D shortest paths (mean over the O/D
+    realisations), altitudinal_work_on_*_path_J = m g Dh^+_e flow_e. Summed over the arcs,
+    altitudinal_work_on_3d_path_J equals m g vertical_gain_on_3d_path_m of the step-2 table.
+    Start/end are the arc's end nodes (lon/lat), mid is the midpoint of the polyline.
+    Requires an evaluator built with keep_segments=True after compute_total_lengths_2d_and_3d_dijkstra.
+    """
+    if evaluator.arc_flow_on_3d_path is None:
+        raise ValueError("the evaluator was built without keep_segments=True")
+    G, frame = evaluator.G, evaluator.frame
+    rows = []
+    for (u_id, v_id), gain in evaluator.arc_vertical_gain_m.items():
+        u, v = evaluator.id2node[u_id], evaluator.id2node[v_id]
+        lon, lat = _oriented_edge_coords(G, u, v, _select_edge_data(G, u, v)).T
+        x, y = frame.to_metric(lon, lat)
+        cum = np.r_[0.0, np.cumsum(np.hypot(np.diff(x), np.diff(y)))]
+        half = 0.5 * cum[-1]
+        mx, my = (np.interp(half, cum, x), np.interp(half, cum, y)) if cum[-1] > 0 else (x[0], y[0])
+        mlon, mlat = frame.to_lonlat(np.atleast_1d(mx), np.atleast_1d(my))
+        f2 = evaluator.arc_flow_on_2d_path.get((u_id, v_id), 0.0)
+        f3 = evaluator.arc_flow_on_3d_path.get((u_id, v_id), 0.0)
+        rows.append((u, v, G.nodes[u]["x"], G.nodes[u]["y"], G.nodes[v]["x"], G.nodes[v]["y"],
+                     float(mlon[0]), float(mlat[0]),
+                     evaluator.arc_length_2d[(u_id, v_id)], evaluator.arc_length_3d[(u_id, v_id)], gain,
+                     f2, f3, mass_kg * g * gain * f2, mass_kg * g * gain * f3))
+    df = pd.DataFrame(rows, columns=SEGMENT_COLUMNS)
+    df.to_csv(path, index=False)
+    return df
 
 
 def load_expected_graph_filenames(graphs_dir: Path) -> Set[str]:
@@ -495,6 +555,45 @@ def list_graph_files(graphs_dir: Path) -> List[Path]:
     else:
         print(f"Found {len(pkl_files)} graph files")
     return pkl_files
+
+
+def load_cells_minimal(path: Path) -> pd.DataFrame:
+    """Load cells file and convert bbox to lon/lat like wheight.py does."""
+    df = pd.read_csv(path)
+    df.columns = df.columns.str.strip()
+    df = df.rename(columns={'cell_id': 'cell'})
+
+    transformer = Transformer.from_crs(CELLS_CRS, "EPSG:4326", always_xy=True)
+
+    if set(['x_min', 'y_min', 'x_max', 'y_max']).issubset(df.columns):
+        lon_min, lat_min = transformer.transform(df['x_min'].to_numpy(), df['y_min'].to_numpy())
+        lon_max, lat_max = transformer.transform(df['x_max'].to_numpy(), df['y_max'].to_numpy())
+        df['lon_min'], df['lat_min'], df['lon_max'], df['lat_max'] = lon_min, lat_min, lon_max, lat_max
+    elif set(['lon_min', 'lat_min', 'lon_max', 'lat_max']).issubset(df.columns):
+        if df['lon_min'].abs().max() > 360:  # heuristically detect EPSG:3857 meters
+            lon_min, lat_min = transformer.transform(df['lon_min'].to_numpy(), df['lat_min'].to_numpy())
+            lon_max, lat_max = transformer.transform(df['lon_max'].to_numpy(), df['lat_max'].to_numpy())
+            df['lon_min'], df['lat_min'], df['lon_max'], df['lat_max'] = lon_min, lat_min, lon_max, lat_max
+    elif set(['min_lon', 'min_lat', 'max_lon', 'max_lat']).issubset(df.columns):
+        df = df.rename(columns={'min_lon': 'lon_min', 'min_lat': 'lat_min', 'max_lon': 'lon_max', 'max_lat': 'lat_max'})
+    else:
+        raise KeyError(f"Missing bounding box columns in {path}; available columns: {list(df.columns)}")
+
+    if 'cent_lon' not in df.columns or 'cent_lat' not in df.columns:
+        df['cent_lon'] = 0.5 * (df['lon_min'] + df['lon_max'])
+        df['cent_lat'] = 0.5 * (df['lat_min'] + df['lat_max'])
+
+    return df[['cell', 'cent_lon', 'cent_lat', 'lon_min', 'lat_min', 'lon_max', 'lat_max']]
+
+def load_od_minimal(path: Path) -> pd.DataFrame:
+    df = pd.read_csv(path).rename(columns={
+        'cell_origin': 'origin',
+        'cell_destination': 'dest',
+        'count': 'flow'
+    })
+    df['flow'] = pd.to_numeric(df['flow'], errors='coerce').fillna(0)
+    df = df[df['flow'] > 0].reset_index(drop=True)
+    return df
 
 
 def analyze_graphs(graph_files: List[Path], dem_file: Path, output_csv: Path, city: str,
@@ -580,44 +679,6 @@ def analyze_graphs(graph_files: List[Path], dem_file: Path, output_csv: Path, ci
     cells_file = cells_dir / "cell_coordinates.csv"
     od_w_file = cells_dir / "od_matrix_working_day.csv"
     od_h_file = cells_dir / "od_matrix_holiday.csv"
-
-    def load_cells_minimal(path: Path) -> pd.DataFrame:
-        """Load cells file and convert bbox to lon/lat like wheight.py does."""
-        df = pd.read_csv(path)
-        df.columns = df.columns.str.strip()
-        df = df.rename(columns={'cell_id': 'cell'})
-
-        transformer = Transformer.from_crs(CELLS_CRS, "EPSG:4326", always_xy=True)
-
-        if set(['x_min', 'y_min', 'x_max', 'y_max']).issubset(df.columns):
-            lon_min, lat_min = transformer.transform(df['x_min'].to_numpy(), df['y_min'].to_numpy())
-            lon_max, lat_max = transformer.transform(df['x_max'].to_numpy(), df['y_max'].to_numpy())
-            df['lon_min'], df['lat_min'], df['lon_max'], df['lat_max'] = lon_min, lat_min, lon_max, lat_max
-        elif set(['lon_min', 'lat_min', 'lon_max', 'lat_max']).issubset(df.columns):
-            if df['lon_min'].abs().max() > 360:  # heuristically detect EPSG:3857 meters
-                lon_min, lat_min = transformer.transform(df['lon_min'].to_numpy(), df['lat_min'].to_numpy())
-                lon_max, lat_max = transformer.transform(df['lon_max'].to_numpy(), df['lat_max'].to_numpy())
-                df['lon_min'], df['lat_min'], df['lon_max'], df['lat_max'] = lon_min, lat_min, lon_max, lat_max
-        elif set(['min_lon', 'min_lat', 'max_lon', 'max_lat']).issubset(df.columns):
-            df = df.rename(columns={'min_lon': 'lon_min', 'min_lat': 'lat_min', 'max_lon': 'lon_max', 'max_lat': 'lat_max'})
-        else:
-            raise KeyError(f"Missing bounding box columns in {path}; available columns: {list(df.columns)}")
-
-        if 'cent_lon' not in df.columns or 'cent_lat' not in df.columns:
-            df['cent_lon'] = 0.5 * (df['lon_min'] + df['lon_max'])
-            df['cent_lat'] = 0.5 * (df['lat_min'] + df['lat_max'])
-
-        return df[['cell', 'cent_lon', 'cent_lat', 'lon_min', 'lat_min', 'lon_max', 'lat_max']]
-
-    def load_od_minimal(path: Path) -> pd.DataFrame:
-        df = pd.read_csv(path).rename(columns={
-            'cell_origin': 'origin',
-            'cell_destination': 'dest',
-            'count': 'flow'
-        })
-        df['flow'] = pd.to_numeric(df['flow'], errors='coerce').fillna(0)
-        df = df[df['flow'] > 0].reset_index(drop=True)
-        return df
 
     print(f"\nLoading cells and OD flows for city '{city}'")
     cells_df = load_cells_minimal(cells_file)
@@ -775,22 +836,7 @@ def analyze_graphs(graph_files: List[Path], dem_file: Path, output_csv: Path, ci
         if save_segments:
             variant_name = filename.replace('graph_', '').replace('.pkl', '')
             seg_work_csv = output_csv.parent / f'arc_work_segments_{variant_name}.csv'
-            with open(seg_work_csv, 'w', newline='') as seg_f:
-                w = csv.DictWriter(seg_f, fieldnames=["u", "v", "start_x", "start_y", "end_x", "end_y", "vertical_gain_m"])
-                w.writeheader()
-                for (u, v), segments in (evaluator.arc_vertical_gain_segments or {}).items():
-                    u_node = evaluator.id2node[u]
-                    v_node = evaluator.id2node[v]
-                    for seg in segments:
-                        w.writerow({
-                            'u': u_node,
-                            'v': v_node,
-                            'start_x': seg['start_coord'][0],
-                            'start_y': seg['start_coord'][1],
-                            'end_x': seg['end_coord'][0],
-                            'end_y': seg['end_coord'][1],
-                            'vertical_gain_m': seg['vertical_gain_m'],
-                        })
+            write_segment_work_csv(evaluator, seg_work_csv)
             print(f"    Segment work saved → {seg_work_csv.name}")
 
         try:
@@ -1049,6 +1095,91 @@ def print_summary(df: pd.DataFrame):
             print(f"  {variant_type}: mean vertical={df_var['vertical_energy_on_3d_path_J'].mean():,.0f}, mean horizontal={df_var['horizontal_energy_3d_on_3d_path_J'].mean():,.0f}")
 
 
+def city_dem_file(base_dir: Path, city: str) -> Path:
+    """SRTM DEM of a city as used by step 2 (dem/ first, then land/)."""
+    dem_file = base_dir / "dem" / f"{city}_dem.tif"
+    if not dem_file.exists():
+        alt_dem = base_dir / "land" / f"{city}_dem.tif"
+        if alt_dem.exists():
+            return alt_dem
+        print(f"Warning: DEM file not found at {dem_file} or {alt_dem}")
+    return dem_file
+
+
+def export_segment_work(city: str, out_dir: Path, data_root: Path = DEFAULT_DATA_ROOT,
+                        grid_dir: str = "graphs_fine_grid", variant: str = "original",
+                        dem_file: Path = None,
+                        horizontal_cost_weight: float = HORIZONTAL_COST_WEIGHT,
+                        elevation_source: str = 'dem',
+                        od_samples: int = OD_SAMPLES, od_seed: int = OD_SEED) -> Dict:
+    """Per-arc flow-weighted altitudinal work of one configuration, without touching the step-2 table.
+
+    Same inputs and the same steps as analyze_graphs: O/D draws on graph_original.pkl with the same seed,
+    DEM profiles every DS m, 2D and 3D shortest paths, mean over the O/D realisations. Writes
+    <out_dir>/arc_work_segments_<variant>.csv (see write_segment_work_csv) and
+    <out_dir>/segment_work_check_<variant>.json, which compares the sum over the arcs with the city
+    totals recomputed here and with the row of the step-2 table (fine_grid_gravitational_work.csv).
+    """
+    import json
+
+    base_dir = Path(data_root) / city
+    graphs_dir = base_dir / grid_dir
+    dem_file = Path(dem_file) if dem_file is not None else city_dem_file(base_dir, city)
+    graph_files = list_graph_files(graphs_dir)
+    original_file = next((p for p in graph_files if 'original' in p.name), None) or graph_files[0]
+    target_file = graphs_dir / f"graph_{variant}.pkl"
+
+    cells_dir = base_dir / f"{city}_basic_model/1000_cells"
+    cells_df = load_cells_minimal(cells_dir / "cell_coordinates.csv")
+    od_work = load_od_minimal(cells_dir / "od_matrix_working_day.csv")
+    od_hol = load_od_minimal(cells_dir / "od_matrix_holiday.csv")
+    with open(original_file, 'rb') as f:
+        G_original = pickle.load(f)
+    od_node_samples = sample_od_nodes(G_original, cells_df, od_samples, od_seed)
+    del G_original
+    with open(target_file, 'rb') as f:
+        G = pickle.load(f)
+
+    dem = GeoDEM(dem_file, graph_bounds(G)) if elevation_source == 'dem' else None
+    evaluator = ODWorkEvaluator(G, dem, ds=DS, keep_segments=True, elevation_source=elevation_source)
+    per_sample = evaluator.compute_total_lengths_2d_and_3d_dijkstra(od_node_samples, od_work, od_hol)
+    totals = {k: float(v.mean()) for k, v in per_sample.items()}
+
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    seg = write_segment_work_csv(evaluator, out_dir / f"arc_work_segments_{variant}.csv")
+
+    check = {
+        "city": city, "variant": variant, "graph_file": str(target_file.relative_to(ROOT)),
+        "dem_file": str(dem_file.relative_to(ROOT)), "method_version": METHOD_VERSION,
+        "od_samples": od_samples, "od_seed": od_seed, "ds_m": DS, "mass_kg": M_PHYS_KG,
+        "n_arcs": int(len(seg)), "n_graph_edges": int(G.number_of_edges()),
+        "n_arcs_with_flow_3d": int((seg.flow_on_3d_path > 0).sum()),
+    }
+    for path in ("2d", "3d"):
+        arc_sum_m = float((seg.vertical_gain_m * seg[f"flow_on_{path}_path"]).sum())
+        check[f"sum_arcs_vertical_gain_on_{path}_path_m"] = arc_sum_m
+        check[f"recomputed_vertical_gain_on_{path}_path_m"] = totals[f"vertical_gain_on_{path}_path"]
+        check[f"sum_arcs_altitudinal_work_on_{path}_path_J"] = float(seg[f"altitudinal_work_on_{path}_path_J"].sum())
+    table = graphs_dir / "fine_grid_gravitational_work.csv"
+    if table.exists():
+        tab = pd.read_csv(table)
+        row = tab[tab["filename"] == target_file.name]
+        if len(row):
+            row = row.iloc[-1]
+            check["step2_table"] = str(table.relative_to(ROOT))
+            check["step2_method_version"] = str(row.get("method_version"))
+            for path in ("2d", "3d"):
+                ref = float(row[f"vertical_gain_on_{path}_path_m"])
+                check[f"step2_vertical_gain_on_{path}_path_m"] = ref
+                check[f"rel_diff_sum_arcs_vs_step2_{path}"] = (
+                    check[f"sum_arcs_vertical_gain_on_{path}_path_m"] - ref) / ref
+            check["step2_vertical_energy_on_3d_path_J"] = float(row["vertical_energy_on_3d_path_J"])
+    (out_dir / f"segment_work_check_{variant}.json").write_text(json.dumps(check, indent=2))
+    print(json.dumps(check, indent=2))
+    return check
+
+
 def main(cities: List[str], resume: bool = False, save_segments: bool = False, low_memory: bool = False,
          horizontal_cost_weight: float = HORIZONTAL_COST_WEIGHT,
          elevation_source: str = 'dem',
@@ -1070,13 +1201,7 @@ def main(cities: List[str], resume: bool = False, save_segments: bool = False, l
         base_dir = Path(data_root) / city
         graphs_dir = base_dir / f"graphs_fine_grid{_sfx}"
         output_dir = base_dir / f"graphs_fine_grid{_sfx}"
-        dem_file = base_dir / "dem" / f"{city}_dem.tif"
-        if not dem_file.exists():
-            alt_dem = base_dir / "land" / f"{city}_dem.tif"
-            if alt_dem.exists():
-                dem_file = alt_dem
-            else:
-                print(f"Warning: DEM file not found at {dem_file} or {alt_dem}")
+        dem_file = city_dem_file(base_dir, city)
 
         if not graphs_dir.exists():
             print(f"Error: Graphs directory not found: {graphs_dir}")
@@ -1128,7 +1253,14 @@ if __name__ == '__main__':
     parser.add_argument('--cities', type=str, nargs='+', default=None, help='Multiple city names to process')
     parser.add_argument('--resume', action='store_true', help='Skip already computed graphs and append new results')
     parser.add_argument('--save-segments', action='store_true',
-                        help='Export per-segment work CSV for each graph (RAM and disk intensive)')
+                        help='Also export the per-arc flow-weighted altitudinal work of each graph '
+                             '(arc_work_segments_<variant>.csv next to the step-2 table)')
+    parser.add_argument('--segments-only', action='store_true',
+                        help='Only export the per-arc work of one configuration (--variant) to --segments-dir, '
+                             'check it against the step-2 table and exit; the step-2 table is not modified')
+    parser.add_argument('--variant', type=str, default='original', help='configuration for --segments-only')
+    parser.add_argument('--segments-dir', type=Path, default=ROOT / 'output' / 'segment_work_v2',
+                        help='output root for --segments-only (one folder per city)')
     parser.add_argument('--low-memory', action='store_true',
                         help='Force extra memory cleanup between graphs')
     parser.add_argument('--horizontal-cost-weight', type=float, default=HORIZONTAL_COST_WEIGHT,
@@ -1149,6 +1281,15 @@ if __name__ == '__main__':
 
     # Support both --city (single) and --cities (multiple) for compatibility
     cities_to_process = cli_args.cities if cli_args.cities else ([cli_args.city] if cli_args.city else ["santiago"])
+    if cli_args.segments_only:
+        _sfx = "" if cli_args.polygon_source == "fua" else f"_{cli_args.polygon_source}"
+        for c in cities_to_process:
+            export_segment_work(c, cli_args.segments_dir / c, data_root=cli_args.data_root,
+                                grid_dir=f"graphs_fine_grid{_sfx}", variant=cli_args.variant,
+                                horizontal_cost_weight=cli_args.horizontal_cost_weight,
+                                elevation_source=cli_args.elevation_source,
+                                od_samples=cli_args.od_samples, od_seed=cli_args.od_seed)
+        sys.exit(0)
     main(
         cities=cities_to_process,
         resume=cli_args.resume,
