@@ -4,8 +4,8 @@
 # positional arguments only:
 #   transform_multimodal_job.sh <city> <task index>    one embedding
 #   transform_multimodal_job.sh <city> merge           merge + scenarios
-# The OD source is taken from $OD_SOURCE (twitter by default); transform_multimodal_mitma_job.sh sets it
-# to mitma, because `run` appends the array parameter after the positional arguments.
+# The OD source is taken from $OD_SOURCE (twitter by default), because `run` appends the array parameter
+# after the positional arguments.
 set -euo pipefail
 # Repository root: TOPOLITY_ROOT, else the parent of this script, else the Slurm submission directory
 # (sbatch runs a copy of job scripts from its spool directory; the submit scripts cd to the root first).

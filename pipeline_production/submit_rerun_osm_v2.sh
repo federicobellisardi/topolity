@@ -4,7 +4,7 @@ set -euo pipefail
 # Corrected (v2) pipeline with the OSM municipality boundary instead of the FUA (Supplementary Note 6):
 # steps 1 and 2 for every city of the study, with the same transformation grid, OD draws and energy
 # parameters as the main FUA run (submit_rerun_v2.sh). Outputs go to data/data_processed/<city>/graphs_fine_grid_osm/;
-# the previous (v1) OSM results are archived as graphs_fine_grid_osm_v1/ (never overwritten).
+# the previous OSM results are archived as graphs_fine_grid_osm_v1/ (never overwritten).
 #
 #   DRY_RUN=1 bash pipeline_production/submit_rerun_osm_v2.sh            # print the commands only (default)
 #   DRY_RUN=0 bash pipeline_production/submit_rerun_osm_v2.sh            # archive + submit (Slurm submit node)
