@@ -1186,8 +1186,9 @@ def main(cities: List[str], resume: bool = False, save_segments: bool = False, l
          data_root: Path = DEFAULT_DATA_ROOT,
          polygon_source: str = 'fua',
          od_samples: int = OD_SAMPLES,
-         od_seed: int = OD_SEED):
-    """Main execution for one or multiple cities."""
+         od_seed: int = OD_SEED,
+         dem_file: Path = None):
+    """Main execution for one or multiple cities (dem_file overrides the SRTM DEM; single city only)."""
     if not cities:
         print("Error: No cities specified")
         sys.exit(1)
@@ -1201,7 +1202,8 @@ def main(cities: List[str], resume: bool = False, save_segments: bool = False, l
         base_dir = Path(data_root) / city
         graphs_dir = base_dir / f"graphs_fine_grid{_sfx}"
         output_dir = base_dir / f"graphs_fine_grid{_sfx}"
-        dem_file = city_dem_file(base_dir, city)
+        city_dem = Path(dem_file) if dem_file is not None else city_dem_file(base_dir, city)
+        print(f"DEM: {city_dem}")
 
         if not graphs_dir.exists():
             print(f"Error: Graphs directory not found: {graphs_dir}")
@@ -1221,7 +1223,7 @@ def main(cities: List[str], resume: bool = False, save_segments: bool = False, l
         
         df = analyze_graphs(
             graph_files,
-            dem_file,
+            city_dem,
             output_csv=output_csv,
             city=city,
             resume=resume,
@@ -1255,6 +1257,9 @@ if __name__ == '__main__':
     parser.add_argument('--save-segments', action='store_true',
                         help='Also export the per-arc flow-weighted altitudinal work of each graph '
                              '(arc_work_segments_<variant>.csv next to the step-2 table)')
+    parser.add_argument('--dem-file', type=Path, default=None,
+                        help='DEM to sample instead of <city>/dem/<city>_dem.tif (e.g. the USGS 3DEP DEM of '
+                             'Chicago and Dallas); single city only')
     parser.add_argument('--segments-only', action='store_true',
                         help='Only export the per-arc work of one configuration (--variant) to --segments-dir, '
                              'check it against the step-2 table and exit; the step-2 table is not modified')
@@ -1281,6 +1286,8 @@ if __name__ == '__main__':
 
     # Support both --city (single) and --cities (multiple) for compatibility
     cities_to_process = cli_args.cities if cli_args.cities else ([cli_args.city] if cli_args.city else ["santiago"])
+    if cli_args.dem_file is not None and len(cities_to_process) != 1:
+        parser.error("--dem-file needs a single city")
     if cli_args.segments_only:
         _sfx = "" if cli_args.polygon_source == "fua" else f"_{cli_args.polygon_source}"
         for c in cities_to_process:
@@ -1301,4 +1308,5 @@ if __name__ == '__main__':
         polygon_source=cli_args.polygon_source,
         od_samples=cli_args.od_samples,
         od_seed=cli_args.od_seed,
+        dem_file=cli_args.dem_file,
     )

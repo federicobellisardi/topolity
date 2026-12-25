@@ -1,4 +1,4 @@
-"""Tests for the round-2 corrections: metric transformations, DEM profile, O/D sampling."""
+"""Tests of the metric transformations, the DEM profile and the O/D sampling."""
 
 import sys
 from pathlib import Path
@@ -49,7 +49,7 @@ def _pairwise_geodesic(G):
 
 
 # --------------------------------------------------------------------------
-# Transformations preserve internal distances (reviewer point on rotations)
+# Transformations preserve internal distances
 # --------------------------------------------------------------------------
 
 @pytest.mark.parametrize("lat0", [-34.6, 41.4, 59.9])
@@ -125,7 +125,7 @@ def test_clean_profile_all_invalid_is_flat():
 
 
 # --------------------------------------------------------------------------
-# DEM sampled along the edge (reviewer point on node interpolation)
+# DEM sampled along the edge
 # --------------------------------------------------------------------------
 
 def _write_dem(path, lon0, lat0, n, res, fn):
@@ -198,7 +198,7 @@ def test_gain_and_3d_length_share_the_profile(hill_dem):
 
 
 # --------------------------------------------------------------------------
-# O/D points sampled uniformly within cells (reviewer point on centroids)
+# O/D points sampled uniformly within cells
 # --------------------------------------------------------------------------
 
 def _cells():

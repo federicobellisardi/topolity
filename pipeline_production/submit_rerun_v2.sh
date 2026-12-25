@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Round-2 rerun (method_version 2): per city, archive the previous fine-grid
+# All-city run (method_version 2): per city, archive the previous fine-grid
 # outputs, then submit step-1 -> step-2 (and densification for its cities)
 # as a dependency chain. Run on a node where Slurm (`sbatch`, used by `run`)
 # is available:

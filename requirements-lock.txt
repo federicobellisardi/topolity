@@ -1,4 +1,4 @@
-# Locked environment of the round-2 revision: every package imported by the analysis code and all its
+# Locked environment of the paper results: every package imported by the analysis code and all its
 # dependencies, at the versions actually loaded when the results were produced (Python 3.13.2, Linux x86-64).
 # Install: conda env create -f environment.yml   (or: pip install -r requirements-lock.txt in Python 3.13)
 affine==3.0.1

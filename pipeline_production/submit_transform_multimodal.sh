@@ -37,9 +37,8 @@ DRY_RUN="${DRY_RUN:-1}"
 OD="${OD:-twitter}"
 case "$OD" in
   twitter) ;;
-  mitma) JOB="$ROOT/pipeline_production/transform_multimodal_mitma_job.sh" ;;
   mitma_ge2km) JOB="$ROOT/pipeline_production/transform_multimodal_mitma_ge2km_job.sh" ;;
-  *) echo "[abort] OD must be twitter, mitma or mitma_ge2km" >&2; exit 1 ;;
+  *) echo "[abort] OD must be twitter or mitma_ge2km" >&2; exit 1 ;;
 esac
 T_TASK="${T_TASK:-4:00}";  M_TASK="${M_TASK:-16}"; C_TASK="${C_TASK:-2}"
 T_MERGE="${T_MERGE:-4:00}"; M_MERGE="${M_MERGE:-8}"

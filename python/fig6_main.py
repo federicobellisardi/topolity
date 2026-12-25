@@ -96,7 +96,7 @@ def main():
     ax.axvline(0, color="#ff7f0e", lw=2.5, ls="--", label="Empirical position")
     ax.plot(xs, dw, color="#1f4fe0", lw=3, marker="o", ms=11, mfc="white", mec="#1f4fe0", mew=2)
     ax.plot([best], [dw[xs == best][0]], "o", ms=14, color="#1f4fe0", label=f"Minimum at {best} m")
-    # label below the minimum, clear of the line (Reviewer 2: the label overlapped the line)
+    # label below the minimum, clear of the line
     ax.annotate(f"{dw[xs == best][0]:.2f}%", (best, dw[xs == best][0]), xytext=(0, -16),
                 textcoords="offset points", fontsize=20, color="#1f4fe0", ha="center", va="top")
     ax.set_ylim(bottom=dw.min() - 0.22 * (dw.max() - dw.min()))

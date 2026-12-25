@@ -19,10 +19,6 @@ Column ``vertical_gain_m``: Dh+_e, the cumulative uphill gain of arc e along its
 m g Dh+_e F_e, whose sum over the arcs equals the altitudinal term of the step-2 table
 (segment_work_check_original.json); ``--source v2-flow`` plots that quantity instead.
 
-``--source v1`` reads the round-1 input (data/data_processed/<city>/graphs/arc_work_segments_original.csv,
-column ``segment_work``: uphill elevation difference between the end nodes of each arc on the round-1 network,
-not weighted by the OD flows), used for the round-1 figure. Kept only for the comparison.
-
 The script prints, per city, the Gini index and the share of the total carried by the top 10% of segments.
 
 Usage:
@@ -74,9 +70,7 @@ def load(city: str, source: str = "v2") -> pd.DataFrame:
     if source in V2_COLS:
         df = pd.read_csv(V2_DIR / city / "arc_work_segments_original.csv")
         return pd.DataFrame({"x": df.mid_x, "y": df.mid_y, "w": df[V2_COLS[source]].astype(float)})
-    df = pd.read_csv(DATA / city / "graphs" / "arc_work_segments_original.csv")
-    return pd.DataFrame({"x": (df.start_x + df.end_x) / 2, "y": (df.start_y + df.end_y) / 2,
-                         "w": df.segment_work.astype(float)})
+    raise ValueError(f"unknown source {source!r}")
 
 
 def lorenz(w: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -153,9 +147,9 @@ def main() -> None:
     ap.add_argument("--gridsize", type=int, default=100, help="hexagons across the map (base layer)")
     ap.add_argument("--highlight-pct", type=float, default=70.0)
     ap.add_argument("--zoom", type=int, default=12, help="basemap tile zoom")
-    ap.add_argument("--source", choices=["v2", "v2-flow", "v1"], default="v2",
+    ap.add_argument("--source", choices=["v2", "v2-flow"], default="v2",
                     help="v2: uphill gain per segment, corrected pipeline (default); v2-flow: flow-weighted "
-                         "altitudinal work per segment; v1: round-1 input (comparison only)")
+                         "altitudinal work per segment")
     ap.add_argument("--colour-floor", type=float, default=1.0,
                     help="v2 map only: gains <= this value (m) are left out of the colour scale and its quantiles "
                          "(default 1 m, the vertical resolution of SRTM; smaller gains come from the bilinear "

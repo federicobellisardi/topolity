@@ -1,4 +1,4 @@
-"""Unit tests for python/ranking_theory.py (Phase 1 of todo.rev1.md)."""
+"""Unit tests for python/ranking_theory.py."""
 
 import itertools
 import sys

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """SI figure: compact energy profiles of the cities whose observed embedding is the minimum.
 
-Replaces the one-figure-per-city profiles of the SI (Reviewer 2: too much blank space). One row per city,
+One row per city,
 four fixed columns: translation along N-S, translation along E-W, rotation, rescaling (filled: E-W axis,
 open: N-S axis). Each panel shows Delta W = 100 (W_c / W_0 - 1) for the admissible embeddings of that
 family; the star is the observed embedding. Families without admissible embeddings are marked "none".

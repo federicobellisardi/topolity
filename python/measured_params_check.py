@@ -7,7 +7,7 @@ script evaluates, for Barcelona and Madrid (MITMA trips >= 2 km), the margin of 
 others stay at their central value. Measured values and their sources are in MEASURED below; the values
 must lie inside the ranges of the configs, so the worst case over the ranges also covers them.
 
-Output: reports/reviewer1/tables/measured_params_margins.csv
+Output: output/tables/measured_params_margins.csv
 
 Usage: python python/measured_params_check.py
 """
@@ -27,7 +27,7 @@ import barcelona_transform_multimodal as btm  # noqa: E402
 
 OD = "mitma_ge2km"
 PASSENGER_KG = 70.0
-OUT = ROOT / "reports" / "reviewer1" / "tables" / "measured_params_margins.csv"
+OUT = ROOT / "output" / "tables" / "measured_params_margins.csv"
 
 # Measured values (None = no measured value found; the central value is kept).
 #  car: EU new petrol and diesel cars registered in 2021, OBFCM on-board data (European Commission,

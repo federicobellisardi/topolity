@@ -18,7 +18,6 @@ python/                 all-city analyses, densification, transport-mode test (S
 python/config/          vehicle and modal-split parameters with their sources (Barcelona, Madrid)
 supplementary/python/   builder of the Supplementary tables and figures
 tools/python/           input preparation (FUA boxes, OD matrices)
-notebooks/              exploratory notebooks
 ```
 
 Study-wide rules (excluded cities, transformation ensemble, tie rule, elevation model per city) are defined

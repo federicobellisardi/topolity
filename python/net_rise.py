@@ -6,8 +6,7 @@ configuration is lambda D + m g [(1 - eps) H + eps Z], where
 
     Z_c = sum_q F_q [z(d_q) - z(o_q)]
 
-is the flow-weighted net rise between route endpoints (reports/reviewer1/
-MODE_INVARIANCE_THEOREM.md, Sec. 3). The one-parameter reduction r = m g (1-eps)/lambda
+is the flow-weighted net rise between route endpoints (Supplementary Note 9). The one-parameter reduction r = m g (1-eps)/lambda
 used by vehicle_ratio_sweep.py is exact only if Z_c = 0.
 
 Z_c is recomputed here with exactly the O/D nodes, draws and flows of step 2

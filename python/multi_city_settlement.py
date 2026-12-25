@@ -135,17 +135,14 @@ G_PHYS = 9.81
 
 # Candidate cells and selection
 MIN_POPULATION_CELL = 10
-MAX_CANDIDATE_CELLS = 120
+MAX_CANDIDATE_CELLS = 120          # 60 + 30 + 30 slots; 90 distinct cells after removing overlaps (Methods)
 N_FAVORABLE = 3
 N_UNFAVORABLE = 2
 
 HORIZONTAL_COMPARABILITY_MODE = True
 HORIZONTAL_REFERENCE = "median"
-HORIZONTAL_TOLERANCES = [0.05, 0.10, 0.20, 0.30, 0.50, 0.75]
-MIN_COMPARABLE_CELLS = max(20, N_FAVORABLE + N_UNFAVORABLE)
-
-MIN_SELECTED_DISTANCE_M = 5_000   # true metres (UTM)
-MIN_SELECTED_DISTANCE_RELAXATION = [1.0, 0.75, 0.50, 0.25, 0.0]
+HORIZONTAL_TOLERANCE = 0.05          # comparable cells: horizontal cost within +/- 5 % of the median (Methods)
+MIN_SELECTED_DISTANCE_M = 3_750      # minimum separation between selected cells, true metres (UTM; Methods)
 
 # Plotting
 ZONE_COLORS = ["#1b9e77", "#7570b3", "#66a61e", "#d95f02", "#e7298a"]
@@ -666,8 +663,8 @@ def _greedy_select_spaced(df, n, ascending, already, min_dist_m):
 
 
 def select_favorable_unfavorable(results_df: pd.DataFrame) -> pd.DataFrame:
-    """Lowest / highest altitudinal work among candidates whose horizontal cost
-    is within a tolerance of the median, with a minimum spacing between cells."""
+    """Lowest / highest altitudinal work among candidates whose horizontal cost is within
+    HORIZONTAL_TOLERANCE of the median, at least MIN_SELECTED_DISTANCE_M apart. Fixed criteria."""
     df = results_df.copy()
     h_ref, tol_used, comparable = np.nan, np.nan, df
 
@@ -675,20 +672,16 @@ def select_favorable_unfavorable(results_df: pd.DataFrame) -> pd.DataFrame:
         h = df["horizontal_cost_joules"]
         h_ref = (df.loc[df["total_work_joules"].idxmin(), "horizontal_cost_joules"]
                  if HORIZONTAL_REFERENCE == "best" else h.median())
-        for tol in HORIZONTAL_TOLERANCES:
-            tmp = df[(h >= h_ref * (1 - tol)) & (h <= h_ref * (1 + tol))]
-            if len(tmp) >= MIN_COMPARABLE_CELLS:
-                comparable, tol_used = tmp, tol
-                break
+        tol_used = HORIZONTAL_TOLERANCE
+        comparable = df[(h >= h_ref * (1 - tol_used)) & (h <= h_ref * (1 + tol_used))]
 
-    selected_rows, used_distance = [], 0.0
-    for relax in MIN_SELECTED_DISTANCE_RELAXATION:
-        min_dist = MIN_SELECTED_DISTANCE_M * relax
-        fav = _greedy_select_spaced(comparable, N_FAVORABLE, True, [], min_dist)
-        unf = _greedy_select_spaced(comparable, N_UNFAVORABLE, False, fav, min_dist)
-        if len(fav) == N_FAVORABLE and len(unf) == N_UNFAVORABLE:
-            selected_rows, used_distance = fav + unf, min_dist
-            break
+    used_distance = MIN_SELECTED_DISTANCE_M
+    fav = _greedy_select_spaced(comparable, N_FAVORABLE, True, [], used_distance)
+    unf = _greedy_select_spaced(comparable, N_UNFAVORABLE, False, fav, used_distance)
+    if len(fav) < N_FAVORABLE or len(unf) < N_UNFAVORABLE:
+        raise RuntimeError(f"fixed criteria give {len(fav)} favourable and {len(unf)} unfavourable cells "
+                           f"({len(comparable)} comparable)")
+    selected_rows = fav + unf
 
     sel = pd.DataFrame(selected_rows)
     sel["scenario_type"] = ["favorable"] * N_FAVORABLE + ["unfavorable"] * N_UNFAVORABLE

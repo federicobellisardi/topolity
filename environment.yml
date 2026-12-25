@@ -1,4 +1,4 @@
-# Reproducible environment of the round-2 revision.
+# Reproducible environment of the paper results.
 #   conda env create -f environment.yml
 #   conda activate topolity
 # Conda provides only the interpreter; every Python package is pinned in requirements-lock.txt

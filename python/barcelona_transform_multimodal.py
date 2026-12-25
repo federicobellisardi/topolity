@@ -72,7 +72,7 @@ OD_SOURCES = ("twitter", "mitma", "mitma_ge2km")
 
 def output_root(od: str) -> Path:
     return OUTPUT_ROOT if od == "twitter" else ROOT / "output" / f"transform_multimodal_{od}"
-OUTPUT_DIR = ROOT / "output" / "barcelona_transform_multimodal"   # v1 run (rail sampled at stops only)
+OUTPUT_DIR = ROOT / "output" / "barcelona_transform_multimodal"
 ROAD_MODES = ["car", "car_ev", "moto", "bus"]
 TUNNEL_FACTORS = (0.0, 2.0)          # metro gain on non-terrain track: none / doubled
 ORIGINAL = "graph_original.pkl"

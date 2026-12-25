@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Robustness of the city classification to the vehicle type (reviewer request).
+"""City classification and its robustness to the vehicle type.
 
 For every embedding k the energy of the paper is E_k = m g U_k + lambda L_k,
 with U_k the OD-weighted uphill gain and L_k the OD-weighted 3-D path length.
@@ -109,7 +109,7 @@ def classify_city(df: pd.DataFrame, ranges: dict, constrained_override=False) ->
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--grid-dir", default="graphs_fine_grid",
-                    help="per-city folder with fine_grid_gravitational_work.csv (e.g. graphs_fine_grid_v1)")
+                    help="per-city folder with fine_grid_gravitational_work.csv (e.g. graphs_fine_grid_osm)")
     ap.add_argument("--exclude", nargs="*", default=[], help="in addition to study_config.EXCLUDED_CITIES")
     args = ap.parse_args()
 

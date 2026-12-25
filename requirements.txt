@@ -1,4 +1,4 @@
-# Versions of the environment used for the round-2 revision results
+# Versions of the environment used for the paper results
 # (Python 3.13.2). Direct dependencies only; the full lock is requirements-lock.txt (see environment.yml).
 contextily==1.7.1
 geopandas==1.2.0
@@ -20,4 +20,3 @@ seaborn==0.13.2
 shapely==2.2.0
 tqdm==4.67.1
 xyzservices==2026.9.1
-# Optional, notebooks/visualize_graph.ipynb only: folium==0.20.0

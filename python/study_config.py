@@ -1,7 +1,7 @@
 """Single source of the study-wide choices used by every classification and SI script.
 
-Change a rule here and every script that counts or classifies cities (vehicle_ratio_sweep, lower_energy,
-net_rise, distance_invariance_audit, exception_analysis, the SI builder) follows it.
+Change a rule here and every script that counts or classifies cities (vehicle_ratio_sweep, net_rise, the
+figure scripts, the SI builder) follows it.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ def alt_dem_table(city: str) -> Path | None:
 def step2_table(city: str, grid_dir: str = GRID_DIR) -> Path:
     """Step-2 table of a city for the paper: the 3DEP table for ALT_DEM_CITIES once available, else SRTM.
 
-    Other grid directories (e.g. graphs_fine_grid_v1) always return their own table.
+    Other grid directories (e.g. graphs_fine_grid_osm) always return their own table.
     """
     if grid_dir == GRID_DIR:
         alt = alt_dem_table(city)

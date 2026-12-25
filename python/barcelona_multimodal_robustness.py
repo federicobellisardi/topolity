@@ -73,7 +73,7 @@ def od_file(city: str) -> Path:
         return mcs.city_base_dir(city) / f"{city}_mitma_model" / "1000_cells" / f"od_matrix_mitma_weekday{suffix}.csv"
     return mcs.city_paths(city)["od_working"]
 TRANSIT_DIR = mcs.city_base_dir(CITY) / "transit"
-OSM_CACHE = TRANSIT_DIR / "osm_rail_routes.json"          # v1 cache (untagged ways), map only
+OSM_CACHE = TRANSIT_DIR / "osm_rail_routes.json"          # untagged ways, used for the map only
 RAIL_CACHE = TRANSIT_DIR / "osm_rail_routes_v2.json"       # tagged ways: tunnels and bridges
 
 OVERPASS_URL = "https://overpass-api.de/api/interpreter"

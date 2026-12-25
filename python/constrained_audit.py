@@ -10,8 +10,8 @@ transformation of the step-1 grid (40 translations, 14 rotations, 14 expansions)
 nodes that end in water and whether that water is sea or a lake. It also checks that step 1 finished
 (stats table and graphs present), so that a city is not reported as constrained because of a failed run.
 
-Output: reports/reviewer1/tables/constrained_audit_candidates.csv (one row per city and candidate) and
-reports/reviewer1/tables/constrained_audit_summary.csv (one row per city).
+Output: output/tables/constrained_audit_candidates.csv (one row per city and candidate) and
+output/tables/constrained_audit_summary.csv (one row per city).
 
 Usage:
     python python/constrained_audit.py                 # cities classified constrained by the SI builder
@@ -41,7 +41,7 @@ NE_LAND = ROOT / "data" / "land" / "ne_10m_land.shp"
 NE_LAKES = ROOT / "data" / "land" / "ne_10m_lakes.shp"
 GSHHG = ROOT / "data" / "coast" / "gshhg" / "GSHHS_shp" / "f"     # full resolution: L1 land, L2 lakes, L3 islands
 MASK = "ne"                                                        # "ne" (step 1) or "gshhg"
-OUT = ROOT / "reports" / "reviewer1" / "tables"
+OUT = ROOT / "output" / "tables"
 LAKE_SHRINK_DEG = 0.003
 COAST_TOL_DEG = 0.0               # optional coastline buffer (deg); 0 = mask of step 1
 SAFE_BUFFER_DEG = 1e-5

@@ -1,4 +1,4 @@
-"""Exact ranking criteria for the linear energy model (reports/reviewer1/MODE_INVARIANCE_THEOREM.md).
+"""Exact ranking criteria for the linear energy model (Supplementary Note 9).
 
 Every configuration c is summarised by its trip-weighted path length D_c [m]
 and uphill gain H_c [m]. For a vehicle with parameters (m, lambda, eps) the
